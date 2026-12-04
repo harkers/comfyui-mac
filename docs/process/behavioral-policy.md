@@ -1,4 +1,4 @@
-<!-- Managed by harkers/repo-standards at revision 1443c909. Use .repo-standards.yml overrides instead of editing this header away. -->
+<!-- Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away. -->
 
 # Canonical Behavioural Policy
 
@@ -35,6 +35,13 @@ Rules:
   introduce a shortcut around a gate defined here.
 - Every layer states which layer it extends. An agent must apply the strictest applicable rule.
 - An agent that cannot satisfy both layers follows the stricter one and records the conflict.
+
+Every coordinating agent and subagent MUST apply the execution-method hierarchy in
+`docs/process/model-routing.md` before model allocation: use direct deterministic execution whenever
+it can complete the task correctly while preserving assurance; do not commission an agent for that
+work. Otherwise, every agent launch MUST name the lowest-cost capable tier and its explicit resolved
+harness model; never inherit the parent/session model. Pass minimum sufficient context and preserve
+all existing assurance requirements.
 
 ## The nineteen rules
 
@@ -87,7 +94,7 @@ source:
 | issue state | the live issue on Forgejo |
 | PR state | the live pull request on Forgejo |
 | CI result | the live CI run on Forgejo |
-| WorkItem state | the WorkHub ledger |
+| task state and claim | the live Forgejo issue and its pull request |
 | TODO state | the repository task tracker |
 | test state | a test run performed in the current turn |
 | branch state | `git` |

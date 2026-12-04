@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Managed by harkers/repo-standards at revision 1443c909. Use .repo-standards.yml overrides instead of editing this header away.
+# Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away.
 """Run the assurance controls and assemble the emitter's input files.
 
 Why this exists
@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from tools.assurance import resolve
-from tools.producers import producer_for, remediation_for
+from tools.producers import SHIPPED_SCRIPTS, producer_for, remediation_for
 
 #: Control name -> (raw output file, parser key). The emitter keys results by
 #: control name, so these must match `tools/assurance.py` CONTROL_IDS.
@@ -59,6 +59,8 @@ CONTROL_ARTIFACTS = {
     "sbom": "sbom.cdx.json",
     "vulnerability_scan": "grype.json",
     "infrastructure_scan": "trivy.json",
+    "markdown_lint": "markdown-lint.json",
+    "link_check": "link-check.json",
 }
 
 #: Severities that block a control, per the vulnerability policy defaults in
@@ -239,11 +241,83 @@ def parse_trivy_config(path: Path) -> list[dict[str, Any]]:
     return findings
 
 
+#: tools/doc_checks.py report format (the shipped markdown_lint and link_check).
+DOC_CHECK_FORMAT = "repo-standards/doc-check/v1"
+#: Checker severity -> packet severity: an `error` blocks (FAIL), a `warning`
+#: warns (WARN), `info` is recorded and counted only.
+DOC_CHECK_SEVERITY = {"error": "high", "warning": "medium", "info": "low"}
+
+
+def _doc_check_report(path: Path) -> dict[str, Any] | None:
+    """The doc-check report at `path`, or None when absent, unreadable or another format.
+
+    A consumer may override the producer with its own linter; that output is not
+    this format and yields nothing here (its exit status still decides the control).
+    """
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        return None
+    if not isinstance(payload, dict) or payload.get("format") != DOC_CHECK_FORMAT:
+        return None
+    return payload
+
+
+def parse_doc_check(path: Path, control: str) -> list[dict[str, Any]]:
+    """Findings from a tools/doc_checks.py report: file, line, rule and severity."""
+    payload = _doc_check_report(path)
+    if payload is None:
+        return []
+    findings = []
+    for entry in payload.get("findings") or []:
+        if not isinstance(entry, dict):
+            continue
+        file = str(entry.get("file", "unknown"))
+        line = entry.get("line")
+        findings.append(
+            {
+                "control_name": control,
+                "severity": DOC_CHECK_SEVERITY.get(str(entry.get("severity")), "high"),
+                "scanner": "repo-standards-doc-checks",
+                "rule_or_vuln_id": str(entry.get("rule", "doc-check")),
+                "component": f"{file}:{line}" if line is not None else file,
+                "file": file,
+                "line": line,
+                "message": f"{file}:{line}: {entry.get('message', '')}",
+            }
+        )
+    return findings
+
+
+def doc_check_verdict(path: Path) -> tuple[str | None, str | None]:
+    """(status the checker itself recorded when it is BLOCKED, the checker's notes).
+
+    Only BLOCKED is taken from the report: a tree with nothing to check is not a
+    pass, and findings alone cannot say so. Every other status is derived from
+    the findings and the exit code, as for any producer.
+    """
+    payload = _doc_check_report(path)
+    if payload is None:
+        return None, None
+    notes = payload.get("notes") if isinstance(payload.get("notes"), str) else None
+    return ("BLOCKED" if payload.get("status") == "BLOCKED" else None), notes
+
+
 PARSERS = {
     "secret_detection": parse_gitleaks,
     "sast": parse_semgrep,
     "vulnerability_scan": parse_grype,
     "infrastructure_scan": parse_trivy_config,
+    "markdown_lint": lambda path: parse_doc_check(path, "markdown_lint"),
+    "link_check": lambda path: parse_doc_check(path, "link_check"),
+}
+
+#: Controls whose report can record a verdict of its own (see doc_check_verdict).
+VERDICTS = {
+    "markdown_lint": doc_check_verdict,
+    "link_check": doc_check_verdict,
 }
 
 
@@ -265,7 +339,12 @@ def run_control(name: str, command: str, results_dir: Path) -> dict[str, Any]:
     artifact = results_dir / CONTROL_ARTIFACTS.get(name, f"{name}.out")
     artifact.parent.mkdir(parents=True, exist_ok=True)
 
-    if shutil_which(tool) is None:
+    missing = shutil_which(tool) is None
+    script = SHIPPED_SCRIPTS.get(name)
+    if not missing and script in shlex.split(command) and not Path(script).is_file():
+        # The shipped producer's managed script is absent: a sync gap, not a finding.
+        tool, missing = script, True
+    if missing:
         return {
             "status": "BLOCKED",
             "tool": tool,
@@ -295,7 +374,10 @@ def run_control(name: str, command: str, results_dir: Path) -> dict[str, Any]:
     for finding in findings:
         finding.setdefault("control_name", name)
 
-    if completed.returncode != 0 and not findings:
+    verdict, notes = VERDICTS.get(name, lambda _p: (None, None))(artifact)
+    if verdict == "BLOCKED":
+        status = "BLOCKED"
+    elif completed.returncode != 0 and not findings:
         # The scanner failed and reported nothing: that is a control failure,
         # not a clean control.
         status = "FAIL"
@@ -318,6 +400,7 @@ def run_control(name: str, command: str, results_dir: Path) -> dict[str, Any]:
         "findings_by_severity": counts,
         "artifacts": [_artifact_record(artifact)] if artifact.exists() else [],
         "evidence_links": [str(results_dir / f"{name}.log")],
+        **({"notes": notes} if notes else {}),
     }
 
 
