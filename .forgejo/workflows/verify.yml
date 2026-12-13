@@ -1,4 +1,4 @@
-# Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away.
+# Managed by harkers/repo-standards at revision 4b40197e. Use .repo-standards.yml overrides instead of editing this header away.
 # Reference verification workflow (template; not run from this repository).
 #
 # Standards: standards/build-assurance.md, standards/security-assurance.md.
@@ -17,7 +17,8 @@ name: Repo Standards Verification
 on:
   pull_request:
   push:
-    branches: [main]
+    # gitea-mq/**: merge-queue branches (main merged with the queued PR). Harmless where no queue runs.
+    branches: [main, "gitea-mq/**"]
   workflow_dispatch:
     inputs:
       profile:
@@ -352,20 +353,62 @@ jobs:
       # Consumer-supplied producers (tests, lint, policy_validation, ...) are
       # declared in .repo-standards.yml under `assurance.producers`.
 
-      # grype's vulnerability DB is ~3 GB and peaks at ~3.4 GB of memory to
-      # import, so it is not downloaded per job. Each runner keeps one copy at
-      # /var/lib/grype-db (grype-db-refresh.timer, every 6 h; repo-standards
-      # deploy/grype-db) and mounts it read-only into job containers. When it is
-      # present grype reads it with auto-update off; grype still refuses a DB
-      # older than its max built age (5 days), so a stalled refresh fails closed.
-      # A runner without it falls back to grype's own download.
+      # Which grype DB the scan reads, in order:
+      # 1. The DB the prepare step validated (cache_ready == 'true'): it is in
+      #    grype's default cache, so GRYPE_DB_CACHE_DIR is left alone and the
+      #    prepare step's GRYPE_DB_MAX_ALLOWED_BUILT_AGE (72 h) applies.
+      # 2. Otherwise the runner's shared copy at /var/lib/grype-db
+      #    (grype-db-refresh.timer, every 6 h; repo-standards deploy/grype-db;
+      #    mounted read-only; ~3 GB, ~3.4 GB of memory to import), but only when
+      #    `grype db status` shows it valid and built within the max built age
+      #    (GRYPE_DB_MAX_ALLOWED_BUILT_AGE, default 72 h, the policy's
+      #    max_data_age_days: 3). A stale or unreadable shared DB fails closed:
+      #    grype is pointed at an empty directory with auto-update off, so the
+      #    control cannot PASS and the packet records it.
+      # 3. A runner with neither falls back to grype's own download.
       - name: Run assurance controls and assemble results
+        env:
+          GRYPE_DB_PREPARED: ${{ steps.prepare_grype_db.outputs.cache_ready }}
         run: |
           set -euo pipefail
-          if [ -s /var/lib/grype-db/6/vulnerability.db ]; then
-            export GRYPE_DB_CACHE_DIR=/var/lib/grype-db GRYPE_DB_AUTO_UPDATE=false GRYPE_CHECK_FOR_APP_UPDATE=false
-            echo "grype: using the runner's shared vulnerability DB (read-only)"
-            grype db status || echo "grype: shared DB status check failed; the scan will report it"
+          if [ "${GRYPE_DB_PREPARED:-}" = "true" ]; then
+            export GRYPE_DB_AUTO_UPDATE=false GRYPE_CHECK_FOR_APP_UPDATE=false
+            echo "grype: using the prepared, validated vulnerability DB (built age limit ${GRYPE_DB_MAX_ALLOWED_BUILT_AGE:-unset})"
+            grype db status || echo "grype: prepared DB status check failed; the scan will report it"
+          elif [ -s /var/lib/grype-db/6/vulnerability.db ]; then
+            export GRYPE_DB_AUTO_UPDATE=false GRYPE_CHECK_FOR_APP_UPDATE=false
+            export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="${GRYPE_DB_MAX_ALLOWED_BUILT_AGE:-72h}"
+            shared_status="$(GRYPE_DB_CACHE_DIR=/var/lib/grype-db grype db status -o json 2>/dev/null || :)"
+            if python3 - "${GRYPE_DB_MAX_ALLOWED_BUILT_AGE}" "${shared_status}" <<'PY'
+          import json, re, sys
+          from datetime import datetime, timezone
+          limit, raw = sys.argv[1], sys.argv[2]
+          units = {"h": 3600, "m": 60, "s": 1}
+          parts = re.findall(r"(\d+(?:\.\d+)?)([hms])", limit)
+          if not parts or "".join(n + u for n, u in parts) != limit:
+              sys.exit(f"grype: cannot parse GRYPE_DB_MAX_ALLOWED_BUILT_AGE={limit!r}")
+          max_age = sum(float(n) * units[u] for n, u in parts)
+          try:
+              status = json.loads(raw)
+              built = re.sub(r"(\.\d+)?Z$", "+00:00", status["built"])
+              built_at = datetime.fromisoformat(built).astimezone(timezone.utc)
+          except Exception as exc:
+              sys.exit(f"grype: shared DB status unreadable: {exc}")
+          age = (datetime.now(timezone.utc) - built_at).total_seconds()
+          if status.get("valid") is not True or age > max_age:
+              sys.exit(f"grype: shared DB built {status['built']} ({age / 3600:.1f} h ago, valid={status.get('valid')}) is invalid or older than {limit}")
+          print(f"grype: shared DB built {status['built']} ({age / 3600:.1f} h ago) is within {limit}")
+          PY
+            then
+              export GRYPE_DB_CACHE_DIR=/var/lib/grype-db
+              echo "grype: using the runner's shared vulnerability DB (read-only)"
+            else
+              export GRYPE_DB_CACHE_DIR="${RUNNER_TEMP:-/tmp}/grype-db-blocked-empty"
+              rm -rf "${GRYPE_DB_CACHE_DIR}" && mkdir -p "${GRYPE_DB_CACHE_DIR}"
+              msg="grype: no prepared DB and the runner's shared DB is not fresh; vulnerability scanning is blocked (fail closed)"
+              # Annotate only when the prepare step ran, i.e. this profile scans with grype.
+              if [ -n "${GRYPE_DB_PREPARED:-}" ]; then echo "::error::${msg}"; else echo "${msg}"; fi
+            fi
           else
             # No shared DB: use grype's own cache with auto-update disabled.
             # Explicit retries fetch the DB; the scan must not start another update (rs#147).

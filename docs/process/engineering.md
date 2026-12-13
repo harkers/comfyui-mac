@@ -1,4 +1,4 @@
-<!-- Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away. -->
+<!-- Managed by harkers/repo-standards at revision 4b40197e. Use .repo-standards.yml overrides instead of editing this header away. -->
 
 # Engineering and Operability Standard
 
@@ -56,6 +56,64 @@ credentials have their own standard: `docs/process/secrets.md`.
     rollback path, with every host and path verified as `docs/process/infrastructure-discovery.md`
     requires. The move is not done until every file the service needs has been opened as
     the service user on the new host.
+
+## Running commands and automation
+
+Owner standard, 2026-12-06. Use the simplest reliable mechanism:
+
+11. **Native tools for files.** Use the agent's own tools to find, search, read and edit files.
+12. **Bash for single-purpose commands:** builds, tests, Git operations and the like.
+13. **Python 3 for anything more:** multi-step workflows, API calls, structured data, retries,
+    auditing and conditional execution. Prefer the standard library and existing dependencies; add no
+    unnecessary package or framework.
+14. **Reuse before regenerating.** Use the existing deterministic script instead of writing an
+    equivalent command again.
+15. **No fragile shell.** Avoid fragile pipelines, unnecessary chaining, hidden errors and blanket
+    failure suppression. From Python, call external commands with `subprocess.run()`, an explicit
+    argument list, a timeout where one makes sense and a checked return code.
+16. **A non-zero exit is read, not assumed.** Distinguish an expected status from a failure. Diagnose
+    and correct recoverable failures without waiting to be asked.
+
+Working Bash scripts are not converted wholesale. Refactor a workflow where it demonstrably fails and
+the change reduces time, token use or risk, keeping its interface, security controls and independent
+review.
+
+## Delivery speed, accuracy and cost
+
+Owner standard, 2026-12-06, for all authorised repositories, existing and future. The aim is the
+lowest total delivery cost (model tokens, compute, CI, review rounds, rework, owner time) without
+weakening security or independent assurance. These rules add no gate and permit nothing another
+standard refuses.
+
+17. **Read incrementally.** Use CodeMachine, existing indexes, repository knowledge, Git diffs and
+    targeted reading rather than re-exploring a repository. Check cached knowledge against the source
+    that changed (`docs/process/knowledge.md`, including its fallback when search is unavailable).
+18. **Routine work is deterministic.** Replace repeated model-driven routine operations with tested,
+    reusable tooling where it pays (`docs/process/model-routing.md`).
+19. **Cheap checks first.** Run static checks and targeted tests before expensive builds and
+    integration tests. Every required check still runs.
+20. **Reuse evidence only where policy already allows**, and only while its inputs are equivalent.
+    Evidence bound to a commit, and approval of an exact head, are not carried to another.
+21. **Build once.** Use compatible incremental compilation and existing caches, run heavy work on the
+    build host (Zen), and do not run the same build twice for nothing.
+22. **Concurrency follows dependencies:** shared components, migration order and available
+    infrastructure. Do not start overlapping work that will conflict and be redone.
+23. **CodeMachine in use, not just installed.** Where it applies, check that agents and worktrees
+    actually use it, through the existing adoption tasks.
+24. **Fix the cause.** A failure that recurs is investigated and corrected in the shared tooling, not
+    worked round again where a proportionate permanent fix exists.
+25. **Contract first.** Before a material change across components, settle the interfaces, schemas,
+    compatibility requirements and acceptance criteria.
+26. **Spend model effort where judgement is needed.** Avoid needless agent relays, repeated reasoning
+    and excess context (`docs/process/model-routing.md`).
+27. **Guard against regression.** Reproduce a defect and add a regression test where practical. Never
+    weaken a test to make it pass.
+28. **Smallest maintainable solution.** Look for existing functionality first; avoid duplicated logic,
+    needless abstraction and dependencies, and speculative features.
+29. **Measure with what exists:** delivery lead time, first-pass CI and review success, escaped
+    defects, duplicated execution, token consumption, CI use and owner intervention. A measure with no
+    source is reported as unavailable, not estimated. No new monitoring platform without a
+    demonstrated need.
 
 ## Review
 

@@ -1,4 +1,4 @@
-<!-- Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away. -->
+<!-- Managed by harkers/repo-standards at revision 4b40197e. Use .repo-standards.yml overrides instead of editing this header away. -->
 
 # Branch and Worktree Standard
 

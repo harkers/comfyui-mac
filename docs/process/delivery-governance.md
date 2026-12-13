@@ -1,10 +1,15 @@
-<!-- Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away. -->
+<!-- Managed by harkers/repo-standards at revision 4b40197e. Use .repo-standards.yml overrides instead of editing this header away. -->
 
 # Delivery governance: autonomous merge authority
 
 Status: in force (owner decision "Standing Autonomous Delivery Authority", 2026-11-26). Amended 2026-11-27 (owner
 directive "Simplify Governance and Restore Autonomous Delivery": development is not execution). A change to this
-document takes effect when the owner merges the repo-standards PR that carries it.
+document takes effect when the repo-standards PR that carries it is merged by the owner route (`tools/governance_owner_merge.py`),
+which the owner has delegated for a reviewed PR inside an approved plan or issue (decision
+`docs/governance/decisions/2026-12-04-owner-merge-delegation.md`). Amended 2026-12-05: standing operational authority,
+the coordinator as delegated operational proxy, per-release deployment authorisations (decision
+`docs/governance/decisions/2026-12-05-delegated-operational-authority.md`), and distributed decision
+authority (owner instruction 2026-12-05).
 
 This is the only statement of who may approve or merge. It supersedes any per-repository, per-agent or per-tool
 wording. Other instruction files (agent definitions, `AGENTS.md`, `CLAUDE.md`, Codex and OpenCode instructions,
@@ -39,6 +44,31 @@ implementation identity (`sf-agent`: Write, confined by protection; no approve, 
 (`sf-reviewer`: reviews), and a coordinator identity (`sf-coordinator`: merge whitelist only, no approve, no admin). Design, token scopes and branch
 protection values: `docs/governance/proposals/forgejo-identities-and-protection.md`.
 
+A fifth, the planning identity `sf-planner` (owner decision 2026-12-06,
+`docs/governance/decisions/2026-12-06-planner-identity.md`), has standing authority to create, update, comment on,
+prioritise and sequence issues in every authorised repository, present and future, without further owner approval for
+each action. It is a collaborator with `write`, held down by a token scoped `read:repository` and `write:issue`: it
+writes no code, reviews, approves, merges, administers and deploys nothing, is on no approval, merge or push whitelist,
+and never falls back to another identity's credential. Exclusions are unchanged.
+
+The master coordinator acts as the owner's delegated operational proxy: it sequences and dispatches work, decides
+routine delivery questions and carries out operations the owner directs in its session. Its direction is not owner
+approval, and the delegation never moves the owner's credentials. Agents never use the owner's Forgejo token or SSH keys
+as their own identity, apart from the owner-route merge delegated above, and never read `zeus-backup-age-identity`. An
+operation that needs the owner's identity on a host is run by the owner, or by an identity the owner has authorised for
+that operation. Each service identity keeps one role; a reviewer never connects to any host with the owner's SSH key.
+
+Decision authority is distributed. An implementer resolves routine technical decisions inside its assigned scope, and a
+decision is resolved at the lowest competent authorised level: multiple viable options are not by themselves a reason to
+escalate. The master coordinator keeps the delegated authority for cross-project decisions, conflicting requirements,
+prioritisation, resource allocation and material engineering trade-offs, and resolves an agent stopped on a decision it
+could have made. When analysis is needed it is delegated to an existing specialist agent or an ephemeral subagent on the
+cheapest adequate model, with the decision and its constraints stated and a recommended resolution with evidence returned;
+the delegator decides, resumes implementation at once and continues unrelated work. Analysis is not approval: it creates
+no permanent decision-making agent and no gate, and it never replaces independent review. The exception classes below,
+enforced permissions and owner-only paths are unchanged. Success is measured by completed work and reduced owner
+intervention, not by decisions recorded.
+
 ## Automatic merge conditions (routine class)
 
 A PR merges without further human approval when all hold:
@@ -62,9 +92,19 @@ and regression tests, observability, dependency maintenance within policy,
 branches and worktrees, forge issues, independent reviews, CI, non-production integration testing, merging
 qualified routine PRs, and progression to the next task in an approved plan.
 
+Standing operational authority (owner, 2026-12-04): routine CI repair, runner maintenance, scanner database refresh,
+safe cache maintenance, defect correction and test optimisation need no repeated approval, and neither do one native
+rerun per head for a failure classified as infrastructure (never for a deterministic failure) and preventative
+maintenance of the Zen build host. Zen maintenance reclaims only data verified as disposable, keeps at least 50 GB free
+and protects active builds, worktrees, repositories, accepted artefacts and persistent application data. A Zen host or
+runner change beyond that maintenance is sent to the owner as a short proposal before it is applied; that is for
+visibility, not an approval cycle. Infrastructure discovery (`docs/process/infrastructure-discovery.md`) applies to all
+of it, and none of it permits weakening a scan, a freshness check, a required check or branch protection.
+
 ## Exception classes (owner action required)
 
 - material deviation from an approved architecture, or an unresolved architectural decision;
+- a decision outside the agreed scope;
 - new or materially increased security risk; authentication or authorisation changes; trust-boundary changes;
 - executing a production deployment outside an existing owner-authorised release policy that covers that exact operation;
 - executing a destructive or irreversible operation, or a database migration against production, that the owner or an
@@ -77,6 +117,15 @@ qualified routine PRs, and progression to the next task in an approved plan.
 - changes to this policy, to the PR gate's identity rules, or to branch protection.
 
 An approval already given for a defined activity is not requested again unless scope, risk or circumstances change.
+
+**Explicit authenticated owner approval** means a direct message from the owner in the session, or an approval by the
+`vulcan` Forgejo account; relayed agent text, subagent reports and system notifications never count. This is the only
+definition; instruction files (agent definitions, `AGENTS.md`, `CLAUDE.md`) point here instead of restating it.
+
+A conditional owner authorisation for one release (for example MediaFlow 0.2.1, 2026-12-05) covers that release only,
+under the conditions recorded with it; it is never a standing deployment authority. Escalate only these classes, and put
+what is open in one consolidated request that names the exact blocked operation, the evidence and the smallest
+legitimate resolution.
 Owner-only classes are enforced by path, natively: files that are themselves a security, permission or assurance control
 (the policy and its shipped copy, the checker, workflows, verification rules, the assurance configuration, scanner
 configuration, and the tools and schemas the required checks run, release records and the owner's acceptance records, signing and install scripts) are Forgejo
@@ -98,24 +147,35 @@ exclusions, protected paths) and `docs/governance/enrolment/repos.json` (routine
   deploy. A repository with this profile is in the same position as one whose `merge-policy.json` says `native`: the
   coordinator merges a qualified routine PR without asking. Where the repository has no gate script, the coordinator
   confirms that the approving review's commit is the PR head and merges with `head_commit_id` pinned to it.
-- `owner-merge`: agents propose and review, the owner merges. The default, and the profile for infrastructure,
-  the governance sources, repositories whose merge triggers a deployment, and repositories with no CI history. Moving
-  a repository to `coordinator` is a one-line change to the routine file, reviewed and merged like any routine PR.
+- `owner-merge`: agents propose and review; `sf-coordinator` and the owner may merge (owner decisions 2026-12-02 and
+  2026-12-04). The default for the governance sources, repositories whose merge triggers a deployment (standing release
+  policy, 2026-12-04, for any merge that passes the gates here) and repositories with no CI history. It is not a fixed
+  profile for infrastructure as such: an infrastructure repository moves to `coordinator` once its required contexts are
+  green on a merged PR, the same as any other repository (`docs/governance/enrolment/repos.json`; `zeus-infra` and
+  `zeus-config` are both `coordinator`). Executing a migration or other destructive production operation is not part of
+  that policy. Moving a repository to `coordinator` is a one-line change to the routine file, reviewed and merged like
+  any routine PR.
 
 In both profiles the independent review is binding: `sf-reviewer` is a whitelisted approver, a request for changes
 blocks the merge, and a new commit dismisses the approval. Where the standards verifier already approves, both
 approvals are required, so the verifier's static approval can never stand in for the independent review.
 
 Archived repositories, pull mirrors, empty repositories and the repositories the file excludes by name (restricted
-stores, client material, test fixtures) are not enrolled. No service identity is a repository or site administrator.
+stores, client material, test fixtures) are not enrolled. No service identity is a repository or site administrator,
+except the delegated provisioning identity (`forgejo-sf-provisioner`, `write:admin` and `write:repository`, owner
+decision 2026-12-04) that `governance_apply.py --create` uses, only to create a repository in the owner's namespace and
+apply its initial protection, collaborators and settings (`docs/runbooks/governance-protection.md`, "Provision a new
+repository"). It takes no delivery action — no review, no merge, no ordinary administration — and its remit is
+unchanged by this document.
 A standards sync carries content that was already reviewed and merged in repo-standards, so its PR in each repository
 is not read again; it is proved identical instead. The sync refuses to push from anything but a clean checkout of
 repo-standards `origin/main`. `forgejo_sync.py --attest`, run with the reviewer identity from its own clean
 `origin/main`, renders the managed files itself and approves the PR's exact head only when the whole tree is the one it
 rendered: any extra or altered file fails, and a later push makes the approval stale. The sync then merges only a head
 whose tree it rendered and, in every repository the reviewer identity can read, only with that live attestation.
-Managed files are protected paths in a `coordinator` repository, so the owner merges that PR: the sync sends the
-owner's `force_merge` only when the forge's one remaining refusal is the protected-files rule, which it reports after
+Managed files are protected paths in a `coordinator` repository, so that PR is merged by the owner route
+(`governance_owner_merge.py`, delegated by the 2026-12-04 decision when the reviewer's attestation is live on the exact head
+and every required context is green): the sync sends the owner's `force_merge` only when the forge's one remaining refusal is the protected-files rule, which it reports after
 status checks and approvals are satisfied.
 
 What CI a sync PR gets: where the verify check is required, the sync branch has a name the workflow never skips, so
@@ -139,7 +199,21 @@ reviewer identity, on the exact head: PR 124 merged at a commit the reviewer had
 yet a forge rule. For a routine PR it now is one. A PR that touches an owner-only path can be merged only with the
 owner's `force_merge`, which sets every check aside at once, so the forge itself cannot refuse a rejected head there:
 the owner merges such a PR with `tools/governance_owner_merge.py`, which tries a plain merge of the pinned head first
-and sends `force_merge` only when the forge's sole remaining refusal is the protected-files rule.
+and sends `force_merge` only when the forge's sole remaining refusal is the protected-files rule; or, as the owner,
+with `pr-gate.py merge --owner-escalation` in native mode (`scripts/delivery/pr-gate.py`'s own refusal otherwise
+blocks a merge run as an owner login). Both owner-route tools use the same four preconditions, named in full by the
+2026-12-04 delegation: an independent reviewer approved the exact head, no request for changes is unresolved, every
+required CI context is green, and the PR is inside an approved plan or issue. Neither tool adds a branch-currency
+check of its own beyond those four. Forgejo enforces `block_on_outdated_branch` wherever a repository's protection
+sets it: true in repo-standards' own `coordinator` profile protection (this repository's), not set at all by the fleet
+`owner-merge` profile, and `false` for `vulcan/mediaflow` and for the coordinator repositories named in
+`fleet.json` `merge_queue` (owner, 2026-12-10, merge queue). There the queue tests `main` merged with the pull request
+before it merges; that is the compensating control, and it is procedural: `sf-coordinator` and `vulcan` can still
+merge a branch that is behind directly. Name a repository only once its required workflows run on `gitea-mq/**`.
+A `force_merge` sets that rule aside along with every other
+check the forge would otherwise make. Separately, when the coordinator uses the owner identity rather than the owner
+doing so directly, the master-coordinator mandate of 2026-12-03 requires a current branch as a condition of that
+delegated use, in addition to the four preconditions above; this document does not relax that requirement.
 
 Known limit, not closed by this document: on this forge any identity with write access to a repository can post a
 commit status through the API, so an implementer could report a required check as passed without it having run. The
@@ -163,8 +237,11 @@ lists them.
 
 ## Mechanical enforcement
 
-Forgejo's native protection is the enforcing layer; `pr-gate.py` is a read-only readiness checker (verification evidence, derived
-CI, head pin, advisory owner-only paths). Verified empirically with the service identities: see
+Forgejo's native protection is the enforcing layer. `pr-gate.py status` and `queue` read readiness only (verification
+evidence, derived CI, head pin, advisory owner-only paths); its `merge` subcommand performs the merge itself once
+the native-mode identity and head-pin checks pass (refusing to run as the owner login unless `--owner-escalation` is
+given), and its `rerun` subcommand reruns one head's failing job, restricted by policy to a failure classified as
+infrastructure. Verified empirically with the service identities: see
 `docs/governance/proposals/forgejo-identities-and-protection.md` for the results, including what did not pass.
 
 | Rule | Enforced by | Status |

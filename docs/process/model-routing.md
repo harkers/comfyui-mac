@@ -1,4 +1,4 @@
-<!-- Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away. -->
+<!-- Managed by harkers/repo-standards at revision 4b40197e. Use .repo-standards.yml overrides instead of editing this header away. -->
 
 # Model Routing Standard
 
@@ -28,6 +28,38 @@ Apply the direct-first hierarchy in `routing/model-policy.yml`:
 2. Otherwise, select the lowest-cost capable model tier.
 3. Never invoke a model or agent solely to avoid writing a script or CLI pipeline.
 
+## Coordinating and supervising agents
+
+Owner instruction, 2026-12-06. This applies to every coordinating or supervising agent (coordinators,
+planners, the Guv and any later one), with every provider, in all authorised repositories. A provider's
+own mechanism is used where it has one; nothing depends on one provider's features.
+
+- **Order of preference:** existing deterministic scripts, APIs and native tooling; then a local or
+  inexpensive model where interpretation is needed; a premium model only where complexity, material
+  judgement or assurance warrants it.
+- **Routine work needing no judgement** (reading other agents' output, recording state, simple
+  lookups, bulk checks) is done by a tested script. Where none exists yet, a short-lived subagent on
+  the lowest-cost capable tier does it. No standing session is started for what a script or subagent
+  can do.
+- **A routine task a model has done three times** is raised as a script to build.
+- **Decisions stay with the coordinating agent:** answering questions, judging evidence before a merge
+  or release is dispatched, and anything touching credentials or the owner's authority.
+- **Evidence, interpretation and state are different things.** A cheap model may extract and
+  summarise; it does not turn its reading into authoritative fact. Check structured output against the
+  original evidence deterministically where possible. Premium re-checking of every routine update is
+  not required.
+- **A subagent's instructions are not a security boundary.** Use least-privilege identities and scoped
+  credentials, give subagents no secrets, never let one perform the independent review, and delegate
+  nothing into a context with credential access it should not have.
+- **Context is spent once.** Do not re-read unchanged files, whole histories, long reports or verified
+  evidence. Use incremental state, structured handovers, bounded queries and change detection, and
+  prefer concise machine-readable messages between agents.
+- **Measure from existing telemetry,** without a new platform and with no consumption limit that stops
+  legitimate work. Available: calls and tokens by model, session folder and hour, from the session
+  records on a machine (`bin/usage-report` in vulcan/guv). Unavailable today and reported as such:
+  provider cost; consumption by individual agent where agents share a folder; consumption per
+  coordination cycle, per completed task or per merged pull request; repeated context ingestion.
+
 ## Rules
 
 1. Every delegated launch names its tier, and the harness identifier that tier resolves to. A launch never inherits the coordinator's or session's model.
@@ -38,7 +70,7 @@ Apply the direct-first hierarchy in `routing/model-policy.yml`:
 6. Coordinators default to `standard`. For work that needs a model, delegate suitable tasks to cheaper tiers rather than use the more expensive coordinator session. Complete direct deterministic tasks directly. `complex` is permitted only where the orchestration itself is complex (multi-repository release coordination, architecture decisions, security-critical or data-preservation judgement); `exceptional` only with a recorded reason.
 7. Use the lowest suitable reasoning effort the model supports: the tier's `effort`, never a global default of `high`.
 8. Local models are used only for task kinds in `tiers.local.qualified_for`, and only for bounded, single-turn, assertion-checked subtasks; never as a harness default, primary agent or compaction/summary agent.
-9. Premium and disabled-by-default routes require explicit workload authorisation and a token cap. Free/cloud routes are usable only when enabled and qualified for the task; public/synthetic data only until provider data-handling terms are verified. No automatic fallback or paid escalation.
+9. Premium and disabled-by-default routes require explicit workload authorisation and a token cap. Free/cloud routes are usable only when enabled and qualified for the task; public/synthetic data only until provider data-handling terms are verified. No automatic fallback or paid escalation. This limit is for a free/cloud route; it does not reach the `local` tier, which is self-hosted. Where no premium route is authorised and the diff is private, the approved fallback for an independent review is the `local`-tier `REVIEW_FAST` route (already an approved model, `tiers.local.qualified_for` permitting), not a free/cloud route.
 
 ## Enforcement is stated, not assumed
 
