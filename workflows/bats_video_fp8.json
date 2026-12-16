@@ -1,0 +1,76 @@
+{
+  "1": {
+    "inputs": {
+      "model": "hunyuan_video_720_cfgdistill_fp8_e4m3fn.safetensors",
+      "base_precision": "bf16",
+      "quantization": "fp8_e4m3fn",
+      "load_device": "offload_device"
+    },
+    "class_type": "HyVideoModelLoader"
+  },
+  "2": {
+    "inputs": {
+      "model_name": "hunyuan_video_vae_bf16.safetensors",
+      "precision": "bf16"
+    },
+    "class_type": "HyVideoVAELoader"
+  },
+  "3": {
+    "inputs": {
+      "llm_model": "Kijai/llava-llama-3-8b-text-encoder-tokenizer",
+      "clip_model": "openai/clip-vit-large-patch14",
+      "precision": "fp16"
+    },
+    "class_type": "DownloadAndLoadHyVideoTextEncoder"
+  },
+  "4": {
+    "inputs": {
+      "prompt": "4 bats flying around a night sky, detailed bat wings spread wide, silhouettes against moon, dark atmospheric scene, moonlit cumulus clouds, starry background with milky way, cinematic volumetric lighting, ominous mood, sharp focus, hyper detailed, digital art, masterpiece",
+      "negative_prompt": "blurry, low quality, deformed, ugly, duplicate, watermark, signature, text, cropped, worst quality, jpeg artifacts, out of frame, extra limbs, mutated",
+      "text_encoders": ["3", 0]
+    },
+    "class_type": "HyVideoTextEncode"
+  },
+  "5": {
+    "inputs": {
+      "model": ["1", 0],
+      "hyvid_embeds": ["4", 0],
+      "width": 768,
+      "height": 432,
+      "num_frames": 85,
+      "steps": 30,
+      "embedded_guidance_scale": 6.0,
+      "flow_shift": 9.0,
+      "seed": 42,
+      "force_offload": true,
+      "scheduler": "FlowMatchDiscreteScheduler"
+    },
+    "class_type": "HyVideoSampler"
+  },
+  "6": {
+    "inputs": {
+      "vae": ["2", 0],
+      "samples": ["5", 0],
+      "enable_vae_tiling": true,
+      "temporal_tiling_sample_size": 64,
+      "spatial_tile_sample_min_size": 256,
+      "auto_tile_size": true
+    },
+    "class_type": "HyVideoDecode"
+  },
+  "7": {
+    "inputs": {
+      "images": ["6", 0],
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "bats_video",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": true,
+      "pingpong": false,
+      "save_output": true
+    },
+    "class_type": "VHS_VideoCombine"
+  }
+}

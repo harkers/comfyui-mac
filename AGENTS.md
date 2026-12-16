@@ -4,7 +4,11 @@
 
 ## Repo state
 
-**Active development.** Tasks 1–8 complete (scaffold, preflight, memcheck, api, render, install, pull_models, stage1_verify). Tasks 9–11 (MVR workflows, final README, real hardware verification) are pending and require a live ComfyUI UI. The canonical implementation plan lives in `todo.md`.
+**Tasks 1-11 complete.** Toolkit built and pushed to GitHub (scaffold, preflight, memcheck, api, render, install, pull_models, stage1_verify, MVR workflows, README, e2e verification).
+
+**Video generation breakthrough:** HunyuanVideo FP8 now works on Apple Silicon via `ComfyUI-AppleSilicon-FP8` compatibility layer. Verified: 512×288, 65-frame bat+vampire video rendered in ~4.5 min. The canonical implementation plan lives in `todo.md`.
+
+**Active research:** Testing higher resolutions (640p+) and longer durations (30s+) with context windows.
 
 ## Two systems in one repo
 
@@ -49,11 +53,20 @@ Do not confuse the plugin config with the Python project. They build independent
 | `~/comfyui-mac` | **Runtime ComfyUI install** (NOT in repo) |
 | `~/.comfyui-mac/verified` | Stage-1 verification flag file |
 | `scripts/update_todo.py` | Post-commit hook — run `python scripts/update_todo.py <N>` after each task |
+| `~/comfyui-mac/custom_nodes/ComfyUI-HunyuanVideoWrapper/hyvideo/diffusion/pipelines/pipeline_hunyuan_video.py` | Patched: autocast device type `"cuda"` → `"mps"` |
+| `~/comfyui-mac/custom_nodes/ComfyUI-AppleSilicon-FP8/` | Required custom node for FP8 video on Apple Silicon |
+
+## Generated outputs
+
+| File | Description |
+|---|---|
+| `~/comfyui-mac/output/bats_video_test_00001.mp4` | First working bat video (512×288, 33 frames, ~2s) |
+| `~/comfyui-mac/output/bats_vampire_00001.mp4` | Bat + vampire video (512×288, 65 frames, ~2.7s) |
 
 ## ComfyUI context
 
 - **Hardware target:** Apple Silicon (MPS backend, not CUDA)
-- **Custom nodes:** 6 packs (VideoHelperSuite, ComfyUI-GGUF, HunyuanVideoWrapper, LatentSyncWrapper, Frame-Interpolation, VEnhancer)
-- **Dropped nodes:** LTX-Video and WanVideoWrapper have no native MPS path
-- **Model downloads:** ~25GB from HuggingFace (LatentSync, HunyuanVideo-GGUF, VEnhancer, RIFE)
+- **Custom nodes:** 7 packs (VideoHelperSuite, ComfyUI-GGUF, HunyuanVideoWrapper, LatentSyncWrapper, Frame-Interpolation, VEnhancer, **AppleSilicon-FP8**)
+- **Dropped nodes:** LTX-Video and WanVideoWrapper have no native MPS path (WanVideo works via standalone Wan2GP)
+- **Model downloads:** ~25GB from HuggingFace (LatentSync, HunyuanVideo-GGUF, HunyuanVideo FP8, VEnhancer, RIFE)
 - **Workflow JSONs:** Stored in `workflows/` as API-exported `.json` files (not UI graphs)

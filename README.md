@@ -84,16 +84,35 @@ Run `./pull_models.sh` to download. It's resumable — already-downloaded files 
 |---|-----------|-------------|------------|
 | 1 | VideoHelperSuite | `Kosinkadink/ComfyUI-VideoHelperSuite` | ✅ Native |
 | 2 | ComfyUI-GGUF | `city96/ComfyUI-GGUF` | ✅ Native |
-| 3 | HunyuanVideoWrapper | `kijai/ComfyUI-HunyuanVideoWrapper` | ✅ Native |
+| 3 | HunyuanVideoWrapper | `kijai/ComfyUI-HunyuanVideoWrapper` | ✅ With FP8 patch |
 | 4 | LatentSyncWrapper | `ShmuelRonen/ComfyUI-LatentSyncWrapper` | ⚠️ Needs `decord` fix |
 | 5 | Frame-Interpolation | `Fannovel16/ComfyUI-Frame-Interpolation` | ✅ Native |
 | 6 | VEnhancer | `kijai/ComfyUI-VEnhancer` | ✅ Native |
+| 7 | AppleSilicon-FP8 | `pawel-mazurkiewicz/ComfyUI-AppleSilicon-FP8` | ✅ Required for video |
 
-### Dropped Nodes
+### FP8 Video Support on Apple Silicon
+
+**HunyuanVideo FP8 models work on MPS** via the `ComfyUI-AppleSilicon-FP8` compatibility layer. Without this patch, FP8 models crash with `RuntimeError: MPS device does not support linear for non-float weights`.
+
+The patch intercepts FP8 operations and routes them through a lookup-table decode + bf16 matmul path. It also patches:
+- `torch.autocast` device type (the HunyuanVideo pipeline hardcodes `"cuda"`)
+- Conv3d dtype mismatches (`ASFP8_CONV_IM2COL=off` if needed)
+- Text encoder device placement (redirects CPU→MPS)
+
+**Verified working:**
+- 512×288, 65 frames (~2.7s @ 24fps) → ~4.5 min render
+- FP8 quantized model: `hunyuan_video_720_cfgdistill_fp8_e4m3fn.safetensors` (12GB)
+
+**Known limitations:**
+- BF16 checkpoints at high resolution (640p+) may overflow on MPS
+- 30+ second videos require context windows (not yet tested)
+- Native Metal FP8/int8 kernels require Metal 4.1 (M5+); falls back to LUT decode on older Macs
+
+### Dropped Nodes (No MPS Path Found)
 
 These packs have **no native MPS path** and are excluded:
-- **LTX-Video** — requires CUDA kernels
-- **WanVideoWrapper** — requires CUDA kernels
+- **LTX-Video** — requires CUDA kernels (but BF16 model works with `--fp32-vae`; not integrated)
+- **WanVideoWrapper** — FP8 models crash on MPS; use standalone [Wan2GP](https://github.com/deepbeepmeep/Wan2GP) MPS branch instead
 
 ## Usage
 
