@@ -1,0 +1,87 @@
+{
+  "1": {
+    "inputs": {
+      "model": "hunyuan_video_720_cfgdistill_fp8_e4m3fn.safetensors",
+      "base_precision": "bf16",
+      "quantization": "fp8_e4m3fn",
+      "load_device": "offload_device"
+    },
+    "class_type": "HyVideoModelLoader"
+  },
+  "2": {
+    "inputs": {
+      "model_name": "hunyuan_video_vae_bf16.safetensors",
+      "precision": "bf16"
+    },
+    "class_type": "HyVideoVAELoader"
+  },
+  "3": {
+    "inputs": {
+      "llm_model": "Kijai/llava-llama-3-8b-text-encoder-tokenizer",
+      "clip_model": "openai/clip-vit-large-patch14",
+      "precision": "fp16"
+    },
+    "class_type": "DownloadAndLoadHyVideoTextEncoder"
+  },
+  "4": {
+    "inputs": {
+      "prompt": "A vampire with pale skin and sharp fangs standing in a dark gothic castle, surrounded by 4 bats flying around a night sky, detailed bat wings spread wide, silhouettes against moon, dark atmospheric scene, moonlit cumulus clouds, starry background with milky way, cinematic volumetric lighting, ominous mood, sharp focus, hyper detailed, digital art, masterpiece",
+      "negative_prompt": "blurry, low quality, deformed, ugly, duplicate, watermark, signature, text, cropped, worst quality, jpeg artifacts, out of frame, extra limbs, mutated, cartoon, anime",
+      "text_encoders": ["3", 0]
+    },
+    "class_type": "HyVideoTextEncode"
+  },
+  "5": {
+    "inputs": {
+      "context_schedule": "uniform_standard",
+      "context_frames": 65,
+      "context_stride": 4,
+      "context_overlap": 4,
+      "freenoise": true
+    },
+    "class_type": "HyVideoContextOptions"
+  },
+  "6": {
+    "inputs": {
+      "model": ["1", 0],
+      "hyvid_embeds": ["4", 0],
+      "width": 512,
+      "height": 288,
+      "num_frames": 721,
+      "steps": 20,
+      "embedded_guidance_scale": 6.0,
+      "flow_shift": 9.0,
+      "seed": 42,
+      "force_offload": true,
+      "scheduler": "FlowMatchDiscreteScheduler",
+      "context_options": ["5", 0]
+    },
+    "class_type": "HyVideoSampler"
+  },
+  "7": {
+    "inputs": {
+      "vae": ["2", 0],
+      "samples": ["6", 0],
+      "enable_vae_tiling": true,
+      "temporal_tiling_sample_size": 64,
+      "spatial_tile_sample_min_size": 256,
+      "auto_tile_size": true
+    },
+    "class_type": "HyVideoDecode"
+  },
+  "8": {
+    "inputs": {
+      "images": ["7", 0],
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "bats_vampire_30s",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": true,
+      "pingpong": false,
+      "save_output": true
+    },
+    "class_type": "VHS_VideoCombine"
+  }
+}
