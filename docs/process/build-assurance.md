@@ -1,4 +1,4 @@
-<!-- Managed by harkers/repo-standards at revision e4128e5a. Use .repo-standards.yml overrides instead of editing this header away. -->
+<!-- Managed by harkers/repo-standards at revision dc663a21. Use .repo-standards.yml overrides instead of editing this header away. -->
 
 # Build Assurance Standard
 
@@ -151,6 +151,24 @@ Rules:
    the control. The sync selects such scripts by baseline
    (`baseline_components` in `sync/managed-files.yml`), whatever the
    repository's profile; a missing script is `BLOCKED` naming the script.
+
+### Paired documentation reports in lint
+
+Any `lint` producer can include documentation results, including in the library
+and service profiles. Write a JSON object to `{artifact}` with exactly two keys,
+`markdown_lint` and `link_check`, each containing the matching
+`repo-standards/doc-check/v1` report from `tools/doc_checks.py`.
+
+The pair reports each empty link target as a separate occurrence. Shared file
+diagnostics and same-line references to the same canonical target each appear
+once per rule and source location.
+
+If documentation is blocked and all other lint checks succeed, the producer can
+exit `77` (`EX_SKIP`). An exit of `0` or `77` with a blocked report yields
+`BLOCKED` unless a report or its findings already warrant `FAIL`. Exit `77`
+without a blocked report yields `FAIL`. Return a different nonzero exit code
+for an independent lint failure, even when a documentation check is blocked.
+With any other output format, the command exit status decides the result.
 
 ### Documentation producers
 
